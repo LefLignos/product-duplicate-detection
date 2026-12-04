@@ -27,6 +27,26 @@ The feature weights used in the product representation are:
 
 MinHash and LSH are implemented directly in R without external LSH libraries.
 
+## Pipeline Overview
+
+```mermaid
+flowchart TD
+    A([Product descriptions]) --> B[Data preprocessing<br/>Title cleaning and normalization]
+    B --> C[Feature extraction<br/>Character trigrams, model words,<br/>technical specifications and brands]
+    C --> D[Weighted hybrid representation<br/>Feature weights: 1, 20, 2, 5]
+    D --> E[MinHash signature construction<br/>120 hash functions]
+    E --> F[Locality-sensitive hashing<br/>Band matching and candidate generation]
+    F --> G[Hybrid duplicate classification<br/>Cross-shop and compatibility filtering<br/>Exact model-word matching or threshold-based fallback]
+    G --> H([Predicted duplicate pairs])
+
+    classDef process fill:#e7edf7,stroke:#64748b,color:#111827;
+    classDef terminal fill:#eeeeee,stroke:#64748b,color:#111827;
+    class B,C,D,E,F,G process;
+    class A,H terminal;
+```
+
+Overview of the proposed weighted hybrid duplicate detection pipeline.
+
 ## Dataset
 
 The supplied television dataset contains 1,624 product descriptions from four online shops: Amazon, Best Buy, Newegg, and TheNerds. It contains 1,262 distinct model identifiers and 399 true duplicate pairs.
