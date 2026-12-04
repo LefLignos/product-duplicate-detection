@@ -1,10 +1,3 @@
-
-# ============================================================
-# Weighted Hybrid Product Duplicate Detection
-# Final Bootstrap Experiments
-# ============================================================
-
-
 # 1. Setup ----------------------------------------------------
 
 library(jsonlite)
@@ -121,31 +114,6 @@ weighted_tokens <- lapply(
 
 # Extract screen sizes
 screen_sizes <- vapply(product_table$title, extract_screen_size, numeric(1))
-
-# Feature coverage
-coverage <- sapply(
-  c("title_models", "attribute_models", "model_words"),
-  function(field) {
-    mean(vapply(product_representations, function(x) length(x[[field]]) > 0L, logical(1)))
-  }
-)
-
-brand_coverage <- mean(vapply(product_representations, function(x) !is.na(x$brand), logical(1)))
-
-representation_summary <- data.frame(
-  feature = c(names(coverage), "brand", "screen_size"),
-  
-  coverage = c(unname(coverage), brand_coverage, mean(!is.na(screen_sizes)))
-)
-
-write.csv(
-  representation_summary,
-  file.path(results_dir, "representation_summary.csv"),
-  row.names = FALSE
-)
-
-print(representation_summary)
-
 
 # 4. Weighted MinHash -----------------------------------------
 
@@ -316,8 +284,7 @@ tune_hybrid_thresholds <- function(scored, true_pairs, threshold_grid) {
 
 
 # 8. Bootstrap experiments -----------------------------------
-training_rows <- test_rows <- tuning_rows <- list()
-experiment_start <- Sys.time()
+training_rows <- test_rows <- list()
 
 # Prepare a split once and reuse scores across band settings.
 prepare_split <- function(ids) {
@@ -360,7 +327,6 @@ for (b in seq_along(bootstrap_splits)) {
     result <- evaluate_band(train, bands, best, b)
     stopifnot(isTRUE(all.equal(best$f1, result$f1, tolerance = 1e-10)))
     training_rows[[length(training_rows) + 1L]] <- result
-    tuning_rows[[length(tuning_rows) + 1L]] <- data.frame(bootstrap = b, bands = bands, tuning)
     cat(sprintf("  Training | bands %d | F1 %.4f\n", bands, result$f1))
   }
   rm(train, scored)
@@ -380,7 +346,6 @@ for (b in seq_along(bootstrap_splits)) {
   # Save intermediate results after each bootstrap.
   write.csv(do.call(rbind, training_rows), file.path(results_dir, "training_results.csv"), row.names = FALSE)
   write.csv(do.call(rbind, test_rows), file.path(results_dir, "lsh_test_results.csv"), row.names = FALSE)
-  write.csv(do.call(rbind, tuning_rows), file.path(results_dir, "threshold_tuning.csv"), row.names = FALSE)
 }
 
 
@@ -408,18 +373,9 @@ lsh_test_summary <- aggregate(lsh_test_results[metrics], list(bands = lsh_test_r
 # Standard deviations
 lsh_test_sd <- aggregate(lsh_test_results[metrics], list(bands = lsh_test_results$bands), sd)
 
-# Mean training performance
-lsh_training_summary <- aggregate(
-  training_results[metrics],
-  list(bands = training_results$bands),
-  mean
-)
-
 write.csv(lsh_test_summary, file.path(results_dir, "lsh_test_summary.csv"), row.names = FALSE)
 
 write.csv(lsh_test_sd, file.path(results_dir, "lsh_test_sd.csv"), row.names = FALSE)
-
-write.csv(lsh_training_summary, file.path(results_dir, "lsh_training_summary.csv"), row.names = FALSE)
 
 # Selected classification thresholds
 selected_thresholds_table <- training_results[, c(
@@ -449,158 +405,12 @@ cat("\nStandard deviations:\n\n")
 
 print(lsh_test_sd, digits = 4, row.names = FALSE)
 
-# Descriptive best observed test configuration
-best_observed <- lsh_test_summary[
-  which.max(lsh_test_summary$f1),
-  ,
-  drop = FALSE
-]
-
-cat("\nHighest observed mean test F1:\n\n")
-
-print(best_observed, digits = 4, row.names = FALSE)
-
-write.csv(best_observed, file.path(results_dir, "best_observed_configuration.csv"), row.names = FALSE)
-
-
-# 11. Performance figures -------------------------------------
-
-plot_tradeoffs <- function(means, sds) {
-  
-  old_par <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 0.5), mgp = c(2.5, 0.7, 0))
-  
-  on.exit(par(old_par))
-  
-  means <- means[
-    order(means$fraction_comparisons),
-    ,
-    drop = FALSE
-  ]
-  
-  sds <- sds[
-    match(means$bands, sds$bands),
-    ,
-    drop = FALSE
-  ]
-  
-  plot_metrics <- c("pair_quality", "pair_completeness", "f1_star", "f1")
-  
-  labels <- c("Pair quality", "Pair completeness", "F1*", "Final F1")
-  
-  x <- 100 * means$fraction_comparisons
-  
-  log_axis <- if (all(x > 0)) {
-    "x"
-  } else {
-    ""
-  }
-  
-  for (j in seq_along(plot_metrics)) {
-    
-    y <- means[[plot_metrics[j]]]
-    spread <- sds[[plot_metrics[j]]]
-    
-    lower <- pmax(0, y - spread)
-    upper <- pmin(1, y + spread)
-    
-    plot(
-      x,
-      y,
-      type = "b",
-      pch = 19,
-      lwd = 1.5,
-      log = log_axis,
-      ylim = c(0, max(0.01, min(1, max(upper) * 1.15))),
-      xlab = "Candidate pairs (%)",
-      ylab = labels[j],
-      main = labels[j]
-    )
-    
-    has_spread <- upper > lower
-    
-    if (any(has_spread)) {
-      
-      arrows(
-        x[has_spread],
-        lower[has_spread],
-        x[has_spread],
-        upper[has_spread],
-        angle = 90,
-        code = 3,
-        length = 0.03,
-        col = "grey40"
-      )
-    }
-  }
-}
-
-# Save the main four-panel figure
-pdf(file.path(figures_dir, "lsh_tradeoffs.pdf"), width = 6.5, height = 6, pointsize = 10)
-
-plot_tradeoffs(lsh_test_summary, lsh_test_sd)
-
-dev.off()
-
-
-# 12. Precision, recall and F1 figure -------------------------
-
-pdf(file.path(figures_dir, "precision_recall_f1.pdf"), width = 6, height = 4.5, pointsize = 11)
-
-par(mar = c(4.5, 4.5, 2, 1))
-
-plot_data <- lsh_test_summary[
-  order(lsh_test_summary$fraction_comparisons),
-]
-
-x <- 100 * plot_data$fraction_comparisons
-
-log_axis <- if (all(x > 0)) "x" else ""
-
-plot(
-  x,
-  plot_data$f1,
-  type = "b",
-  pch = 19,
-  lwd = 2,
-  ylim = c(0, 1),
-  log = log_axis,
-  xlab = "Candidate pairs (%)",
-  ylab = "Performance",
-  main = "Duplicate Detection Performance"
-)
-
-lines(x, plot_data$precision, type = "b", pch = 17, lty = 2)
-
-lines(x, plot_data$recall, type = "b", pch = 15, lty = 3)
-
-legend(
-  "bottomright",
-  legend = c("F1", "Precision", "Recall"),
-  pch = c(19, 17, 15),
-  lty = c(1, 2, 3),
-  bty = "n"
-)
-
-dev.off()
-
-
-# 13. Reproducibility and runtime -----------------------------
-
-experiment_end <- Sys.time()
-
-runtime_minutes <- as.numeric(difftime(experiment_end, experiment_start, units = "mins"))
+# 11. Reproducibility  -----------------------------------------
 
 writeLines(capture.output(sessionInfo()), file.path(results_dir, "session_info.txt"))
-
-writeLines(
-  paste("Bootstrap experiment runtime (minutes):", round(runtime_minutes, 2)),
-  file.path(results_dir, "runtime.txt")
-)
 
 cat("\n========================================\n")
 cat("EXPERIMENTS COMPLETED\n")
 cat("========================================\n")
-
-cat("Runtime:", round(runtime_minutes, 2), "minutes\n")
 
 cat("Results saved in:", results_dir, "\n")
