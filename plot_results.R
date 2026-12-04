@@ -1,6 +1,8 @@
 # ============================================================
-# Publication-ready LSH trade-off figure
+# Publication-ready compact LSH trade-off figure
 # ============================================================
+
+library(ggplot2)
 
 results_dir <- "results/weighted_hybrid_simplified"
 figures_dir <- file.path(results_dir, "figures")
@@ -27,164 +29,162 @@ panel_titles <- c(
 )
 
 # Calculate means and standard deviations
-means <- aggregate(
-  results[, c("fraction_comparisons", metrics)],
-  by = list(bands = results$bands),
-  FUN = mean
+plot_data <- do.call(rbind, lapply(seq_along(metrics), function(j) {
+  
+  metric <- metrics[j]
+  
+  means <- aggregate(
+    results[, c("fraction_comparisons", metric)],
+    by = list(bands = results$bands),
+    FUN = mean
+  )
+  
+  sds <- aggregate(
+    results[[metric]],
+    by = list(bands = results$bands),
+    FUN = sd
+  )
+  
+  data.frame(
+    bands = means$bands,
+    comparisons = 100 * means$fraction_comparisons,
+    mean = means[[metric]],
+    sd = sds$x[match(means$bands, sds$bands)],
+    metric = panel_titles[j]
+  )
+}))
+
+plot_data$metric <- factor(
+  plot_data$metric,
+  levels = panel_titles
 )
 
-sds <- aggregate(
-  results[, metrics],
-  by = list(bands = results$bands),
-  FUN = sd
-)
+# Error bars truncated to valid metric range
+plot_data$lower <- pmax(0, plot_data$mean - plot_data$sd)
+plot_data$upper <- pmin(1, plot_data$mean + plot_data$sd)
 
-x <- 100 * means$fraction_comparisons
-highlight <- which(means$bands == 24)
+# Construct compact figure
+p <- ggplot(
+  plot_data,
+  aes(x = comparisons, y = mean)
+) +
+  geom_errorbar(
+    aes(ymin = lower, ymax = upper),
+    width = 0.045,
+    linewidth = 0.3,
+    colour = "grey45"
+  ) +
+  geom_line(
+    linewidth = 0.4,
+    colour = "black"
+  ) +
+  geom_point(
+    size = 1.3,
+    colour = "black"
+  ) +
+  geom_point(
+    data = subset(plot_data, bands == 24),
+    shape = 23,
+    fill = "white",
+    colour = "black",
+    size = 2.2,
+    stroke = 0.5
+  ) +
+  facet_wrap(
+    ~ metric,
+    ncol = 2,
+    scales = "free_y"
+  ) +
+  scale_x_log10(
+    breaks = c(0.1, 1, 10, 100),
+    labels = c("0.1", "1", "10", "100"),
+    expand = expansion(mult = c(0.04, 0.05))
+  ) +
+  scale_y_continuous(
+    limits = c(0, NA),
+    breaks = scales::breaks_pretty(n = 3),
+    expand = expansion(mult = c(0.02, 0.06))
+  ) +
+  labs(
+    x = "Candidate pairs (%)",
+    y = NULL
+  ) +
+  theme_bw(
+    base_size = 11,
+    base_family = "serif"
+  ) +
+  theme(
+    # Panel titles
+    strip.background = element_blank(),
+    strip.text = element_text(
+      size = 11,
+      face = "plain",
+      margin = margin(t = 1, b = 3)
+    ),
+    
+    # Axis typography
+    axis.text = element_text(
+      size = 10,
+      colour = "black"
+    ),
+    axis.text.x = element_text(
+      margin = margin(t = 2)
+    ),
+    axis.text.y = element_text(
+      margin = margin(r = 2)
+    ),
+    axis.title.x = element_text(
+      size = 11,
+      margin = margin(t = 4)
+    ),
+    
+    # Gridlines
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(
+      colour = "grey88",
+      linewidth = 0.25
+    ),
+    panel.grid.minor = element_blank(),
+    
+    # Panel borders and axes
+    panel.border = element_blank(),
+    axis.line = element_line(
+      colour = "black",
+      linewidth = 0.3
+    ),
+    axis.ticks = element_line(
+      linewidth = 0.25
+    ),
+    axis.ticks.length = grid::unit(1.2, "mm"),
+    
+    # Compact panel spacing
+    panel.spacing.x = grid::unit(0.5, "cm"),
+    panel.spacing.y = grid::unit(0.3, "cm"),
+    
+    # Minimal external whitespace
+    plot.margin = margin(2, 4, 2, 2)
+  )
 
-x_ticks <- c(0.1, 1, 10, 100)
+# Display in RStudio
+print(p)
 
-# New output filename
+# Save compact publication figure
 figure_path <- file.path(
   figures_dir,
-  "lsh_tradeoffs_large.pdf"
+  "lsh_tradeoffs_compact.pdf"
 )
 
-# PDF dimensions and base font size
-pdf(
-  figure_path,
-  width = 6,
-  height = 4,
-  pointsize = 16,
-  family = "Helvetica"
+ggsave(
+  filename = figure_path,
+  plot = p,
+  width = 4.8,
+  height = 2.6,
+  units = "in",
+  device = "pdf"
 )
 
-# Set layout first
-par(mfrow = c(2, 2))
-
-# Explicit physical margins and font scaling
-par(
-  mai = c(0.32, 0.48, 0.32, 0.15),
-  omi = c(0.30, 0, 0.05, 0),
-  mgp = c(1.5, 0.35, 0),
-  tcl = -0.2,
-  las = 1,
-  cex = 1,
-  bty = "l"
+cat(
+  "Figure saved to:",
+  normalizePath(figure_path),
+  "\n"
 )
-
-for (j in seq_along(metrics)) {
-  
-  y <- means[[metrics[j]]]
-  spread <- sds[[metrics[j]]]
-  
-  lower <- pmax(0, y - spread)
-  upper <- pmin(1, y + spread)
-  
-  # Explicit vertical axes
-  if (metrics[j] == "pair_completeness") {
-    y_max <- 1.05
-    y_ticks <- c(0, 0.5, 1)
-  } else if (metrics[j] == "f1") {
-    y_max <- 0.85
-    y_ticks <- c(0, 0.2, 0.4, 0.6, 0.8)
-  } else {
-    y_max <- 0.085
-    y_ticks <- c(0, 0.02, 0.04, 0.06, 0.08)
-  }
-  
-  # Empty plotting area
-  plot(
-    x, y,
-    type = "n",
-    log = "x",
-    xlim = c(0.035, 110),
-    ylim = c(0, y_max),
-    axes = FALSE,
-    ann = FALSE,
-    xaxs = "i",
-    yaxs = "i"
-  )
-  
-  # Horizontal grid
-  abline(
-    h = y_ticks,
-    col = "grey90",
-    lwd = 0.7
-  )
-  
-  # Explicit x-axis font size
-  axis(
-    side = 1,
-    at = x_ticks,
-    labels = x_ticks,
-    cex.axis = 0.95
-  )
-  
-  # Explicit y-axis font size
-  axis(
-    side = 2,
-    at = y_ticks,
-    labels = y_ticks,
-    cex.axis = 0.95
-  )
-  
-  box(bty = "l")
-  
-  # Explicit panel title font size
-  title(
-    main = panel_titles[j],
-    cex.main = 1,
-    font.main = 2,
-    line = 0.4
-  )
-  
-  # Standard deviation error bars
-  arrows(
-    x0 = x,
-    y0 = lower,
-    x1 = x,
-    y1 = upper,
-    angle = 90,
-    code = 3,
-    length = 0.035,
-    col = "grey45",
-    lwd = 1
-  )
-  
-  # Mean performance
-  lines(x, y, lwd = 1.6)
-  
-  points(
-    x, y,
-    pch = 16,
-    cex = 0.65
-  )
-  
-  # Highlight 24 bands
-  points(
-    x[highlight],
-    y[highlight],
-    pch = 23,
-    bg = "white",
-    col = "black",
-    cex = 1.1,
-    lwd = 1.5
-  )
-}
-
-# Shared horizontal axis label
-mtext(
-  "Candidate pairs (%)",
-  side = 1,
-  outer = TRUE,
-  line = 0.3,
-  cex = 1
-)
-
-dev.off()
-
-cat("Updated figure saved to:", figure_path, "\n")
-
-# Open the new PDF directly on Mac
-system2("open", shQuote(figure_path))
