@@ -30,14 +30,18 @@ MinHash and LSH are implemented directly in R without external LSH libraries.
 ## Pipeline Overview
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 25, "rankSpacing": 25, "wrappingWidth": 400}}}%%
 flowchart TD
-    A([Product descriptions]) --> B[Data preprocessing<br/>Title cleaning and normalization]
-    B --> C[Feature extraction<br/>Character trigrams, model words,<br/>technical specifications and brands]
-    C --> D[Weighted hybrid representation<br/>Feature weights: 1, 20, 2, 5]
-    D --> E[MinHash signature construction<br/>120 hash functions]
-    E --> F[Locality-sensitive hashing<br/>Band matching and candidate generation]
-    F --> G[Hybrid duplicate classification<br/>Cross-shop and compatibility filtering<br/>Exact model-word matching or threshold-based fallback]
-    G --> H([Predicted duplicate pairs])
+    A(["Product descriptions"])
+    B["<b>Data preprocessing</b><br/>Title cleaning and normalization"]
+    C["<b>Feature extraction</b><br/>Character trigrams, model words,<br/>technical specifications and brands"]
+    D["<b>Weighted hybrid representation</b><br/>Feature weights: 1, 20, 2, 5"]
+    E["<b>MinHash signature construction</b><br/>120 hash functions"]
+    F["<b>Locality-sensitive hashing</b><br/>Band matching and candidate generation"]
+    G["<b>Hybrid duplicate classification</b><br/>Cross-shop and compatibility filtering<br/>Exact model-word matching or<br/>threshold-based fallback classification"]
+    H(["Predicted duplicate pairs"])
+
+    A --> B --> C --> D --> E --> F --> G --> H
 
     classDef process fill:#e7edf7,stroke:#64748b,color:#111827;
     classDef terminal fill:#eeeeee,stroke:#64748b,color:#111827;
