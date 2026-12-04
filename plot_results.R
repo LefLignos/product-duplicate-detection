@@ -1,7 +1,3 @@
-# ============================================================
-# Publication-ready compact LSH trade-off figure
-# ============================================================
-
 library(ggplot2)
 
 results_dir <- "results/weighted_hybrid_simplified"
@@ -9,7 +5,7 @@ figures_dir <- file.path(results_dir, "figures")
 
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
 
-# Load experimental results
+# Load test results
 results <- read.csv(
   file.path(results_dir, "lsh_test_results.csv")
 )
@@ -165,10 +161,9 @@ p <- ggplot(
     plot.margin = margin(2, 4, 2, 2)
   )
 
-# Display in RStudio
 print(p)
 
-# Save compact publication figure
+# Save compact figure
 figure_path <- file.path(
   figures_dir,
   "lsh_tradeoffs_compact.pdf"
